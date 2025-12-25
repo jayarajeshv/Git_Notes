@@ -1,0 +1,254 @@
+Assume I need to set up a GitHub Repo such that I have a master branch and a UAT branch and a DEV branch which are sourced from the master branch.
+
+We have a ticketing system that will help fork the master branch for every new ticket, once the developer completes a fix then he must be able to push to the dev branch, on verification by the manager this dev branch commit should be moved to UAT branch, once again after approval from Analyst, the fix should move to Master branch.
+
+Once the fix has reached master branch, all other developers who have now branches from master should be notified about the recent change.
+
+make sure, no developer will be able to commit to Master Branch directly.
+You can implement this workflow using three long‑lived branches (master, UAT, DEV), short‑lived ticket branches, and branch protection rules so that all changes flow via pull requests and reviews, never by direct commits to master.​
+
+Branch structure
+Set up a single GitHub repository with these permanent branches:​
+
+master: Production‑ready, always deployable; no one can push directly.
+
+UAT: Staging / user‑acceptance testing; receives only reviewed changes from DEV.
+
+DEV: Integration environment; receives all approved ticket branches.
+
+From master, create the other branches locally and push:​
+
+git checkout -b DEV origin/master
+
+git push -u origin DEV
+
+git checkout -b UAT origin/master
+
+git push -u origin UAT
+
+Ticket / feature branches
+For every ticket, the ticketing system or developer creates a feature branch from master.​
+
+Naming convention: feature/TICKET-123-short-description.
+
+Command pattern: git checkout master, then git checkout -b feature/TICKET-123.
+
+Developer implements the fix on this branch and pushes it to the repo; no work is done directly on DEV, UAT, or master.
+
+Moving code: DEV → UAT → master
+All promotions happen via pull requests and approvals, never via direct pushes to the protected branches.​
+
+Ticket branch → DEV
+
+Developer opens a pull request with base = DEV, compare = feature/TICKET-123.
+
+Manager (or designated reviewer) reviews and merges into DEV.
+
+DEV → UAT
+
+When ready for UAT, create a PR with base = UAT, compare = DEV (or a specific subset branch if needed).
+
+Manager or release owner reviews and merges; UAT environment is deployed from UAT branch.
+
+UAT → master
+
+After analyst sign‑off, create a PR with base = master, compare = UAT (or a release branch cut from UAT).
+
+Analyst or release approver reviews and merges into master.
+
+This creates a clean promotion path and an auditable history of who approved what at each stage.​
+
+Enforcing “no direct commits to master”
+Use branch protection rules and required status checks on GitHub to block direct pushes and require PRs.​
+
+On GitHub repo settings (for each of master, UAT, DEV):
+
+Enable Protect matching branches for master.
+
+Turn on Require a pull request before merging.
+
+Optionally require:
+
+At least 1–2 approving reviews.
+
+Status checks (CI tests) to pass before merging.
+
+Code owners review (e.g., analysts for master, managers for UAT/DEV).
+
+With these rules, pushing directly to master is rejected; the only way to update master is through a pull request that passes checks and approvals.​
+
+Locally, you can additionally use a pre‑commit or pre‑push hook (for example via the no-commit-to-branch hook) to block commits to master and main on developers’ machines.​
+
+Notifying other developers when master changes
+Once a fix reaches master, you want everyone with branches off master to be aware. Options include:​
+
+Branch sync policy
+
+Team rule: before starting work or pushing, developers run git fetch and git rebase origin/master (or merge) onto their ticket branches.
+
+Automatic notifications
+
+Configure repository‑level notifications so developers “watch” the repo; they receive emails or in‑app alerts on merged PRs to master.
+
+Use your CI/CD or chat integration (Slack/Teams) to post in a channel whenever a PR is merged into master (e.g., via GitHub webhooks).
+
+Regular master syncs
+
+For long‑running ticket branches, require periodic rebasing from current master as a checklist item before merging back into DEV.
+
+Combine these so that:
+
+Master is always protected and only updated via PRs.
+
+DEV and UAT act as controlled promotion stages.
+
+Ticket branches map cleanly to tickets in your system and are short‑lived.
+
+Every developer regularly syncs from master and is notified of important merges.
+
+What is the best way to implement this sceario ?
+The best way to implement this is to enforce a pull‑request‑only workflow on DEV, UAT, and master, powered by branch protection rules, clear roles, and automation (CI + notifications).​
+
+Core workflow design
+Developers work only on short‑lived ticket branches created from master (e.g., feature/TICKET-123), never directly on DEV, UAT, or master.​
+
+Changes flow via PRs in this order: feature/TICKET-* → DEV → UAT → master, with different approvers at each step (manager for DEV, manager/QA for UAT, analyst/release approver for master).​
+
+This structure keeps master always production‑ready and auditable, while DEV/UAT act as controlled promotion environments.​
+
+GitHub branch protection setup
+Configure protection rules on all three long‑lived branches, strongest on master.​
+
+For master
+
+Require pull requests, 1–2 approving reviews, and passing status checks (CI pipeline).​
+
+Restrict who can push to the branch so only the merge bot or a small release team can merge.​
+
+Enable “Do not allow bypassing the above settings” and apply rules to admins to prevent accidental direct pushes.​
+
+For UAT and DEV
+
+Require pull requests and at least one approving review (e.g., manager for DEV, QA/manager for UAT).​
+
+Optionally require CI tests and environment‑specific checks (e.g., UAT deployment or smoke tests) to pass before merging.​
+
+This directly enforces “no developer can commit to master directly” and ensures everything is merged through approvals.​
+
+Role‑based approvals and code owners
+Use clear roles and optional CODEOWNERS for automatic reviewer assignment.​
+
+Define teams: Developers, Managers, Analysts/QA, Release Owners.
+
+Use a CODEOWNERS file to require review from specific roles (e.g., Analysts for changes entering master, QA for UAT).​
+
+Combine this with branch protection “Require review from Code Owners” so the correct person must sign off at each stage.​
+
+Automation: CI, promotions, notifications
+Automation makes the flow reliable and keeps everyone informed.​
+
+CI/CD
+
+Run unit tests and linters on every PR into DEV; block merges if they fail.
+
+Run broader tests or UAT smoke tests on PRs into UAT; optionally deploy automatically to a UAT environment.
+
+On merges into master, trigger production builds/deploys and tagging.
+
+Notifications
+
+Use repository rules or webhooks to post messages to Slack/Teams whenever a PR is merged into master (or UAT).​
+
+Require developers to rebase or merge from latest master before merging their feature branch into DEV to keep branches fresh.
+
+Practical conventions
+A few conventions make this scenario work smoothly in practice.​
+
+Ticket branches: feature/TICKET-123, bugfix/TICKET-456 mapped directly to the ticketing system.
+
+One ticket per branch and one branch per PR into DEV; avoid mixing unrelated work.
+
+Delete feature branches after they are merged to keep the repository clean.
+
+With this setup, you get controlled promotion through DEV → UAT → master, enforced reviews, zero direct commits to master, and automatic visibility for every change that reaches production.
+
+how to implement this in gittea
+How to Set Up Automations with GitHub Actions trailer
+How to Set Up Automations with GitHub Actions
+Gitea Actions (Private GitHub Actions) Setup & Usage trailer
+Gitea Actions (Private GitHub Actions) Setup & Usage
+Gitea can support almost the same process as GitHub: use three long‑lived branches, protect them with permissions, and enforce reviews and CI before merges.​
+
+1. Branch layout in Gitea
+Create the repo and set master as the default branch.
+
+From master, create DEV and UAT branches (via UI or git checkout -b DEV/UAT then push).
+
+Developers create ticket branches from master (for example feature/TICKET-123) and push them to Gitea; no direct work happens on DEV, UAT, or master.​
+
+2. Protecting master / UAT / DEV
+In each repository’s settings (admin/owner only):
+
+Open Settings → Branches (or equivalent, depending on Gitea version).
+
+For master, UAT, and DEV:
+
+Enable protection (e.g., “Protect this branch”).
+
+Disable direct pushes for normal users and allow changes only via pull requests.
+
+Optionally restrict who can merge (managers for DEV, QA/lead for UAT, release/analyst for master).
+
+This enforces “no direct commits to master” and forces all changes through pull requests and reviewers.​
+
+3. PR‑based promotion flow
+Use pull requests in Gitea exactly like in GitHub:
+
+Ticket branch → DEV
+
+Developer raises a PR: base DEV, compare feature/TICKET-123.
+
+Manager reviews and merges.
+
+DEV → UAT
+
+PR: base UAT, compare DEV.
+
+QA/manager reviews and merges after verification.
+
+UAT → master
+
+PR: base master, compare UAT.
+
+Analyst/release approver reviews and merges after sign‑off.
+
+Every step is tracked in Gitea as a PR with comments and approvals, giving a full audit trail.​
+
+4. CI, checks, and notifications (Gitea Actions)
+Gitea has “Actions” compatible with the GitHub Actions style, using YAML workflows in .gitea/workflows/.​
+
+Set up a runner (ActRunner) for your Gitea instance and register it so it can execute workflows.
+
+Add workflows such as:
+
+Run tests and lint on pushes and PRs to DEV, UAT, master.
+
+Optionally build and deploy from UAT and master.
+
+Configure email or chat integration (webhooks) so merges into master send notifications to a team channel or mailing list, keeping everyone aware of changes they must pull.​
+
+5. Team conventions
+To make this smooth in Gitea:
+
+Define clear rules in your team:
+
+Always create branches from latest master.
+
+Always merge via PR, never push to protected branches.
+
+Rebase or merge from master regularly into ticket branches.
+
+Use your ticket IDs in branch names and PR titles so they map directly to the external ticket system.
+
+If you share which exact Gitea version and auth setup (local users vs LDAP/SSO) you have, a more concrete “click‑by‑click” configuration for branch protection and roles can be outlined.
+
